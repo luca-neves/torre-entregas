@@ -1,0 +1,60 @@
+# Tudo que existe no workspace nasce daqui: esquema, volume, job e painel. `databricks bundle deploy` recria do zero.
+bundle:
+  name: torre-entregas
+
+variables:
+  catalogo:
+    default: workspace
+  esquema:
+    default: entregas
+  warehouse_id:
+    lookup:
+      warehouse: Serverless Starter Warehouse
+
+resources:
+  schemas:
+    entregas:
+      catalog_name: ${var.catalogo}
+      name: ${var.esquema}
+      comment: Torre de controle da entrega. Base pública Delivery Center, jan a abr/2021.
+  volumes:
+    bruto:
+      catalog_name: ${var.catalogo}
+      schema_name: ${resources.schemas.entregas.name}
+      name: bruto
+      comment: CSVs originais do Kaggle, sem alteração.
+  jobs:
+    torre:
+      name: torre-entregas
+      parameters:
+        - name: catalogo
+          default: ${var.catalogo}
+        - name: esquema
+          default: ${var.esquema}
+      tasks:
+        - task_key: bronze_prata
+          notebook_task:
+            notebook_path: ./src/01_bronze_prata.py
+        - task_key: ouro
+          depends_on: [{task_key: bronze_prata}]
+          sql_task:
+            warehouse_id: ${var.warehouse_id}
+            file:
+              path: ./src/02_ouro.sql
+        - task_key: conferencia
+          depends_on: [{task_key: ouro}]
+          sql_task:
+            warehouse_id: ${var.warehouse_id}
+            file:
+              path: ./src/03_conferencia.sql
+  dashboards:
+    painel:
+      display_name: Torre de controle da entrega
+      warehouse_id: ${var.warehouse_id}
+      file_path: ./src/torre.lvdash.json
+
+targets:
+  pessoal:
+    default: true
+    workspace:
+      profile: entregas

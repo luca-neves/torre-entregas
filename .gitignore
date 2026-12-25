@@ -1,0 +1,4 @@
+dados/
+.databricks/
+__pycache__/
+.env

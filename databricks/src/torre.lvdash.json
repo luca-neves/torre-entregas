@@ -1,0 +1,3329 @@
+{
+  "datasets": [
+    {
+      "name": "pedido",
+      "displayName": "Pedidos",
+      "queryLines": [
+        "select id_pedido, cidade, segmento, faixa_horaria, initcap(replace(hub, ' SHOPPING', '')) as hub, lpad(hora, 2, '0') || 'h' as hora_local, tipo_canal, segmento || ', ' || lower(tipo_canal) as segmento_canal,\n",
+        "       date_format(date_trunc('week', criado_em), 'dd/MM') as semana, situacao_tempo, min_ciclo, min_cozinha, min_espera, min_rua,\n",
+        "       if(situacao = 'Cancelado', 1, 0) as cancelado, if(situacao = 'Cancelado', valor, 0) as valor_cancelado,\n",
+        "       if(atrasado is null, null, if(atrasado, 1, 0)) as atrasado_num, atraso_alem\n",
+        "from workspace.entregas.ouro_pedido"
+      ]
+    },
+    {
+      "name": "hub",
+      "displayName": "Hubs com 2.000 ou mais pedidos avaliados",
+      "queryLines": [
+        "select cidade, segmento, faixa_horaria, initcap(replace(hub, ' SHOPPING', '')) as hub, lpad(hora, 2, '0') || 'h' as hora_local, hora, if(atrasado, 1, 0) as atrasado_num, atraso_alem\n",
+        "from workspace.entregas.ouro_pedido where atrasado is not null and hub in (select hub from workspace.entregas.ouro_pedido where atrasado is not null group by hub having count(*) >= 2000)"
+      ]
+    },
+    {
+      "name": "hub_hora",
+      "displayName": "Hub por hora, das 11h às 21h",
+      "queryLines": [
+        "select cidade, segmento, faixa_horaria, initcap(replace(hub, ' SHOPPING', '')) as hub, lpad(hora, 2, '0') || 'h' as hora_local, if(atrasado, 1, 0) as atrasado_num\n",
+        "from workspace.entregas.ouro_pedido where atrasado is not null and hora between 11 and 21\n",
+        "  and hub in (select hub from workspace.entregas.ouro_pedido where atrasado is not null group by hub having count(*) >= 2000)"
+      ]
+    },
+    {
+      "name": "etapa_hora",
+      "displayName": "Minutos por etapa",
+      "queryLines": [
+        "select cidade, segmento, faixa_horaria, lpad(hora, 2, '0') || 'h' as hora_local, stack(3, 'Cozinha', min_cozinha, 'Espera', min_espera, 'Rua', min_rua) as (etapa_atraso, minutos)\n",
+        "from workspace.entregas.ouro_pedido where situacao_tempo = 'Válido' and hora between 10 and 23"
+      ]
+    },
+    {
+      "name": "atraso",
+      "displayName": "Pedidos atrasados",
+      "queryLines": [
+        "select cidade, segmento, faixa_horaria, lpad(hora, 2, '0') || 'h' as hora_local, etapa_atraso, id_pedido\n",
+        "from workspace.entregas.ouro_pedido where atrasado and hora between 9 and 23"
+      ]
+    },
+    {
+      "name": "distancia",
+      "displayName": "Pedidos com distância e veículo",
+      "queryLines": [
+        "select cidade, segmento, faixa_horaria, faixa_distancia, veiculo, min_rua, if(atrasado, 1, 0) as atrasado_num, id_pedido\n",
+        "from workspace.entregas.ouro_pedido where atrasado is not null and veiculo is not null and faixa_distancia <> 'Sem registro'"
+      ]
+    },
+    {
+      "name": "custo",
+      "displayName": "Taxa e custo da entrega",
+      "queryLines": [
+        "select cidade, segmento, faixa_horaria, faixa_distancia, custo_entrega - taxa_entrega as diferenca, stack(2, 'Taxa paga pelo cliente', taxa_entrega, 'Custo da entrega', custo_entrega) as (parcela, valor)\n",
+        "from workspace.entregas.ouro_pedido where situacao = 'Finalizado' and custo_entrega is not null and taxa_entrega is not null"
+      ]
+    },
+    {
+      "name": "custo_distancia",
+      "displayName": "Taxa e custo com distância de até 50 km",
+      "queryLines": [
+        "select cidade, segmento, faixa_horaria, faixa_distancia, stack(2, 'Taxa paga pelo cliente', taxa_entrega, 'Custo da entrega', custo_entrega) as (parcela, valor)\n",
+        "from workspace.entregas.ouro_pedido where situacao = 'Finalizado' and custo_entrega is not null and taxa_entrega is not null and faixa_distancia <> 'Sem registro'"
+      ]
+    },
+    {
+      "name": "loja",
+      "displayName": "Lojas",
+      "queryLines": [
+        "select * except (loja, hub), initcap(trim(loja)) as loja, initcap(replace(hub, ' SHOPPING', '')) as hub, atrasados / nullif(avaliados, 0) as taxa_atraso, cancelados / pedidos as taxa_cancelamento,\n",
+        "       case greatest(atraso_cozinha, atraso_espera, atraso_rua) when 0 then null when atraso_cozinha then 'Cozinha' when atraso_rua then 'Rua' else 'Espera' end as etapa_principal\n",
+        "from workspace.entregas.ouro_loja where avaliados >= 200 order by atrasos_alem_do_esperado desc"
+      ]
+    },
+    {
+      "name": "loja_etapa",
+      "displayName": "Lojas por etapa",
+      "queryLines": [
+        "select cidade, segmento, initcap(trim(loja)) || ' · ' || initcap(replace(hub, ' SHOPPING', '')) || ' · ' || id_loja as loja, stack(3, 'Cozinha', atraso_cozinha, 'Espera', atraso_espera, 'Rua', atraso_rua) as (etapa_atraso, atrasos)\n",
+        "from workspace.entregas.ouro_loja where avaliados >= 200 and atrasos_alem_do_esperado >= 60"
+      ]
+    },
+    {
+      "name": "regua",
+      "displayName": "Régua",
+      "queryLines": [
+        "select * from workspace.entregas.ouro_regua order by segmento, cidade, faixa_horaria"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "filtros",
+      "displayName": "Filtros",
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layout": [
+        {
+          "widget": {
+            "name": "f_cidade",
+            "queries": [
+              {
+                "name": "q_pedido",
+                "query": {
+                  "datasetName": "pedido",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "cidade",
+                      "expression": "`cidade`"
+                    },
+                    {
+                      "name": "cidade_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "q_hub",
+                "query": {
+                  "datasetName": "hub",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "cidade",
+                      "expression": "`cidade`"
+                    },
+                    {
+                      "name": "cidade_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "q_hub_hora",
+                "query": {
+                  "datasetName": "hub_hora",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "cidade",
+                      "expression": "`cidade`"
+                    },
+                    {
+                      "name": "cidade_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "q_etapa_hora",
+                "query": {
+                  "datasetName": "etapa_hora",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "cidade",
+                      "expression": "`cidade`"
+                    },
+                    {
+                      "name": "cidade_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "q_atraso",
+                "query": {
+                  "datasetName": "atraso",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "cidade",
+                      "expression": "`cidade`"
+                    },
+                    {
+                      "name": "cidade_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "q_distancia",
+                "query": {
+                  "datasetName": "distancia",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "cidade",
+                      "expression": "`cidade`"
+                    },
+                    {
+                      "name": "cidade_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "q_custo",
+                "query": {
+                  "datasetName": "custo",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "cidade",
+                      "expression": "`cidade`"
+                    },
+                    {
+                      "name": "cidade_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "q_custo_distancia",
+                "query": {
+                  "datasetName": "custo_distancia",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "cidade",
+                      "expression": "`cidade`"
+                    },
+                    {
+                      "name": "cidade_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "q_loja",
+                "query": {
+                  "datasetName": "loja",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "cidade",
+                      "expression": "`cidade`"
+                    },
+                    {
+                      "name": "cidade_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "q_loja_etapa",
+                "query": {
+                  "datasetName": "loja_etapa",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "cidade",
+                      "expression": "`cidade`"
+                    },
+                    {
+                      "name": "cidade_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "q_regua",
+                "query": {
+                  "datasetName": "regua",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "cidade",
+                      "expression": "`cidade`"
+                    },
+                    {
+                      "name": "cidade_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "showTitle": true,
+                "showDescription": false,
+                "title": "Cidade"
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "cidade",
+                    "displayName": "Cidade",
+                    "queryName": "q_pedido"
+                  },
+                  {
+                    "fieldName": "cidade",
+                    "displayName": "Cidade",
+                    "queryName": "q_hub"
+                  },
+                  {
+                    "fieldName": "cidade",
+                    "displayName": "Cidade",
+                    "queryName": "q_hub_hora"
+                  },
+                  {
+                    "fieldName": "cidade",
+                    "displayName": "Cidade",
+                    "queryName": "q_etapa_hora"
+                  },
+                  {
+                    "fieldName": "cidade",
+                    "displayName": "Cidade",
+                    "queryName": "q_atraso"
+                  },
+                  {
+                    "fieldName": "cidade",
+                    "displayName": "Cidade",
+                    "queryName": "q_distancia"
+                  },
+                  {
+                    "fieldName": "cidade",
+                    "displayName": "Cidade",
+                    "queryName": "q_custo"
+                  },
+                  {
+                    "fieldName": "cidade",
+                    "displayName": "Cidade",
+                    "queryName": "q_custo_distancia"
+                  },
+                  {
+                    "fieldName": "cidade",
+                    "displayName": "Cidade",
+                    "queryName": "q_loja"
+                  },
+                  {
+                    "fieldName": "cidade",
+                    "displayName": "Cidade",
+                    "queryName": "q_loja_etapa"
+                  },
+                  {
+                    "fieldName": "cidade",
+                    "displayName": "Cidade",
+                    "queryName": "q_regua"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 1,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "f_segmento",
+            "queries": [
+              {
+                "name": "q_pedido",
+                "query": {
+                  "datasetName": "pedido",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "segmento",
+                      "expression": "`segmento`"
+                    },
+                    {
+                      "name": "segmento_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "q_hub",
+                "query": {
+                  "datasetName": "hub",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "segmento",
+                      "expression": "`segmento`"
+                    },
+                    {
+                      "name": "segmento_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "q_hub_hora",
+                "query": {
+                  "datasetName": "hub_hora",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "segmento",
+                      "expression": "`segmento`"
+                    },
+                    {
+                      "name": "segmento_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "q_etapa_hora",
+                "query": {
+                  "datasetName": "etapa_hora",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "segmento",
+                      "expression": "`segmento`"
+                    },
+                    {
+                      "name": "segmento_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "q_atraso",
+                "query": {
+                  "datasetName": "atraso",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "segmento",
+                      "expression": "`segmento`"
+                    },
+                    {
+                      "name": "segmento_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "q_distancia",
+                "query": {
+                  "datasetName": "distancia",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "segmento",
+                      "expression": "`segmento`"
+                    },
+                    {
+                      "name": "segmento_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "q_custo",
+                "query": {
+                  "datasetName": "custo",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "segmento",
+                      "expression": "`segmento`"
+                    },
+                    {
+                      "name": "segmento_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "q_custo_distancia",
+                "query": {
+                  "datasetName": "custo_distancia",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "segmento",
+                      "expression": "`segmento`"
+                    },
+                    {
+                      "name": "segmento_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "q_loja",
+                "query": {
+                  "datasetName": "loja",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "segmento",
+                      "expression": "`segmento`"
+                    },
+                    {
+                      "name": "segmento_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "q_loja_etapa",
+                "query": {
+                  "datasetName": "loja_etapa",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "segmento",
+                      "expression": "`segmento`"
+                    },
+                    {
+                      "name": "segmento_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "q_regua",
+                "query": {
+                  "datasetName": "regua",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "segmento",
+                      "expression": "`segmento`"
+                    },
+                    {
+                      "name": "segmento_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "showTitle": true,
+                "showDescription": false,
+                "title": "Segmento"
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "segmento",
+                    "displayName": "Segmento",
+                    "queryName": "q_pedido"
+                  },
+                  {
+                    "fieldName": "segmento",
+                    "displayName": "Segmento",
+                    "queryName": "q_hub"
+                  },
+                  {
+                    "fieldName": "segmento",
+                    "displayName": "Segmento",
+                    "queryName": "q_hub_hora"
+                  },
+                  {
+                    "fieldName": "segmento",
+                    "displayName": "Segmento",
+                    "queryName": "q_etapa_hora"
+                  },
+                  {
+                    "fieldName": "segmento",
+                    "displayName": "Segmento",
+                    "queryName": "q_atraso"
+                  },
+                  {
+                    "fieldName": "segmento",
+                    "displayName": "Segmento",
+                    "queryName": "q_distancia"
+                  },
+                  {
+                    "fieldName": "segmento",
+                    "displayName": "Segmento",
+                    "queryName": "q_custo"
+                  },
+                  {
+                    "fieldName": "segmento",
+                    "displayName": "Segmento",
+                    "queryName": "q_custo_distancia"
+                  },
+                  {
+                    "fieldName": "segmento",
+                    "displayName": "Segmento",
+                    "queryName": "q_loja"
+                  },
+                  {
+                    "fieldName": "segmento",
+                    "displayName": "Segmento",
+                    "queryName": "q_loja_etapa"
+                  },
+                  {
+                    "fieldName": "segmento",
+                    "displayName": "Segmento",
+                    "queryName": "q_regua"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 1,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "f_faixa",
+            "queries": [
+              {
+                "name": "q_pedido",
+                "query": {
+                  "datasetName": "pedido",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "faixa_horaria",
+                      "expression": "`faixa_horaria`"
+                    },
+                    {
+                      "name": "faixa_horaria_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "q_hub",
+                "query": {
+                  "datasetName": "hub",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "faixa_horaria",
+                      "expression": "`faixa_horaria`"
+                    },
+                    {
+                      "name": "faixa_horaria_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "q_hub_hora",
+                "query": {
+                  "datasetName": "hub_hora",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "faixa_horaria",
+                      "expression": "`faixa_horaria`"
+                    },
+                    {
+                      "name": "faixa_horaria_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "q_etapa_hora",
+                "query": {
+                  "datasetName": "etapa_hora",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "faixa_horaria",
+                      "expression": "`faixa_horaria`"
+                    },
+                    {
+                      "name": "faixa_horaria_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "q_atraso",
+                "query": {
+                  "datasetName": "atraso",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "faixa_horaria",
+                      "expression": "`faixa_horaria`"
+                    },
+                    {
+                      "name": "faixa_horaria_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "q_distancia",
+                "query": {
+                  "datasetName": "distancia",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "faixa_horaria",
+                      "expression": "`faixa_horaria`"
+                    },
+                    {
+                      "name": "faixa_horaria_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "q_custo",
+                "query": {
+                  "datasetName": "custo",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "faixa_horaria",
+                      "expression": "`faixa_horaria`"
+                    },
+                    {
+                      "name": "faixa_horaria_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "q_custo_distancia",
+                "query": {
+                  "datasetName": "custo_distancia",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "faixa_horaria",
+                      "expression": "`faixa_horaria`"
+                    },
+                    {
+                      "name": "faixa_horaria_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "showTitle": true,
+                "showDescription": false,
+                "title": "Faixa de hora (menos em Lojas e Régua)"
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "faixa_horaria",
+                    "displayName": "Faixa de hora (menos em Lojas e Régua)",
+                    "queryName": "q_pedido"
+                  },
+                  {
+                    "fieldName": "faixa_horaria",
+                    "displayName": "Faixa de hora (menos em Lojas e Régua)",
+                    "queryName": "q_hub"
+                  },
+                  {
+                    "fieldName": "faixa_horaria",
+                    "displayName": "Faixa de hora (menos em Lojas e Régua)",
+                    "queryName": "q_hub_hora"
+                  },
+                  {
+                    "fieldName": "faixa_horaria",
+                    "displayName": "Faixa de hora (menos em Lojas e Régua)",
+                    "queryName": "q_etapa_hora"
+                  },
+                  {
+                    "fieldName": "faixa_horaria",
+                    "displayName": "Faixa de hora (menos em Lojas e Régua)",
+                    "queryName": "q_atraso"
+                  },
+                  {
+                    "fieldName": "faixa_horaria",
+                    "displayName": "Faixa de hora (menos em Lojas e Régua)",
+                    "queryName": "q_distancia"
+                  },
+                  {
+                    "fieldName": "faixa_horaria",
+                    "displayName": "Faixa de hora (menos em Lojas e Régua)",
+                    "queryName": "q_custo"
+                  },
+                  {
+                    "fieldName": "faixa_horaria",
+                    "displayName": "Faixa de hora (menos em Lojas e Régua)",
+                    "queryName": "q_custo_distancia"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 1,
+            "height": 2
+          }
+        }
+      ]
+    },
+    {
+      "name": "torre",
+      "displayName": "Torre",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "titulo",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Onde a entrega atrasa: na cozinha, na espera ou na rua?\n",
+                "Nos restaurantes, **56% dos atrasos nascem na rua**; no varejo, **59% na separação do pedido**. O hub Elixir, em São Paulo, atrasa **28,7%** dos pedidos, contra cerca de 10% da rede. No pedido feito ao meio-dia são **87%**, e **77%** dos atrasos do hub nascem na separação."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "pedidos",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pedido",
+                  "fields": [
+                    {
+                      "name": "pedidos",
+                      "expression": "COUNT(`id_pedido`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "pedidos",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "hideGroupSeparator": false,
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  },
+                  "displayName": "Pedidos"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Pedidos",
+                "description": "Janeiro a abril de 2021"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "taxa_atraso",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pedido",
+                  "fields": [
+                    {
+                      "name": "taxa_atraso",
+                      "expression": "AVG(`atrasado_num`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "taxa_atraso",
+                  "format": {
+                    "type": "number-percent",
+                    "abbreviation": "none",
+                    "hideGroupSeparator": false,
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  },
+                  "displayName": "Atrasados"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Atrasados",
+                "description": "Dos pedidos avaliados"
+              }
+            }
+          },
+          "position": {
+            "x": 1,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "ciclo",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pedido",
+                  "fields": [
+                    {
+                      "name": "ciclo",
+                      "expression": "MEDIAN(`min_ciclo`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "ciclo",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "hideGroupSeparator": false,
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  },
+                  "displayName": "Ciclo mediano (min)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Ciclo mediano (min)",
+                "description": "Criado até entregue"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "cozinha",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pedido",
+                  "fields": [
+                    {
+                      "name": "cozinha",
+                      "expression": "MEDIAN(`min_cozinha`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "cozinha",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "hideGroupSeparator": false,
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  },
+                  "displayName": "Cozinha (min)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Cozinha (min)",
+                "description": "Criado até pronto"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "espera",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pedido",
+                  "fields": [
+                    {
+                      "name": "espera",
+                      "expression": "MEDIAN(`min_espera`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "espera",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "hideGroupSeparator": false,
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  },
+                  "displayName": "Espera (min)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Espera (min)",
+                "description": "Pronto até sair"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "rua",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pedido",
+                  "fields": [
+                    {
+                      "name": "rua",
+                      "expression": "MEDIAN(`min_rua`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "rua",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "hideGroupSeparator": false,
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  },
+                  "displayName": "Rua (min)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Rua (min)",
+                "description": "Saída até entregue"
+              }
+            }
+          },
+          "position": {
+            "x": 5,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "hub_alem",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hub",
+                  "fields": [
+                    {
+                      "name": "hub",
+                      "expression": "`hub`"
+                    },
+                    {
+                      "name": "alem",
+                      "expression": "SUM(`atraso_alem`)"
+                    },
+                    {
+                      "name": "lado",
+                      "expression": "IF(SUM(`atraso_alem`) > 0, 'Atrasa mais', 'Atrasa menos')"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "y": {
+                  "fieldName": "hub",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "displayName": "Hub"
+                },
+                "x": {
+                  "fieldName": "alem",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Pedidos atrasados além do esperado",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "hideGroupSeparator": false,
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                },
+                "label": {
+                  "show": true
+                },
+                "color": {
+                  "fieldName": "lado",
+                  "displayName": "Contra o esperado",
+                  "legend": {
+                    "position": "bottom"
+                  },
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Atrasa mais",
+                        "color": "#B9402F"
+                      },
+                      {
+                        "value": "Atrasa menos",
+                        "color": "#8A949B"
+                      }
+                    ]
+                  }
+                }
+              },
+              "mark": {
+                "layout": "stack"
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Em qual hub agir primeiro",
+                "description": "Atrasados menos 10% dos avaliados, em pedidos"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 2,
+            "height": 13
+          }
+        },
+        {
+          "widget": {
+            "name": "hub_hora",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hub_hora",
+                  "fields": [
+                    {
+                      "name": "hora_local",
+                      "expression": "`hora_local`"
+                    },
+                    {
+                      "name": "hub",
+                      "expression": "`hub`"
+                    },
+                    {
+                      "name": "taxa",
+                      "expression": "IF(COUNT(`atrasado_num`) >= 50, AVG(`atrasado_num`), NULL)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "heatmap",
+              "encodings": {
+                "x": {
+                  "fieldName": "hora_local",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Hora do pedido"
+                },
+                "y": {
+                  "fieldName": "hub",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "Elixir",
+                        "Purple",
+                        "Wolf",
+                        "River",
+                        "Python",
+                        "Green",
+                        "Ruby",
+                        "Pagode",
+                        "Fortran",
+                        "Color",
+                        "Php",
+                        "Beach",
+                        "Subway",
+                        "People",
+                        "Coffee",
+                        "Rap",
+                        "React",
+                        "Black",
+                        "Hip Hop",
+                        "Star",
+                        "Sql",
+                        "Hotmilk",
+                        "Golden",
+                        "Small",
+                        "Avenue",
+                        "Sampa"
+                      ]
+                    }
+                  },
+                  "displayName": "Hub"
+                },
+                "color": {
+                  "fieldName": "taxa",
+                  "displayName": "Pedidos atrasados",
+                  "format": {
+                    "type": "number-percent",
+                    "abbreviation": "none",
+                    "hideGroupSeparator": false,
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  },
+                  "scale": {
+                    "type": "quantitative",
+                    "colorRamp": {
+                      "mode": "custom-sequential",
+                      "colors": {
+                        "start": "#F6EDEA",
+                        "end": "#B9402F"
+                      }
+                    }
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Em que hora cada hub atrasa",
+                "description": "Parte dos pedidos avaliados que passou do limite, das 11h às 21h. Sem cor: menos de 50 pedidos avaliados"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 5,
+            "width": 4,
+            "height": 13
+          }
+        },
+        {
+          "widget": {
+            "name": "hora_etapa",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "atraso",
+                  "fields": [
+                    {
+                      "name": "hora_local",
+                      "expression": "`hora_local`"
+                    },
+                    {
+                      "name": "etapa_atraso",
+                      "expression": "`etapa_atraso`"
+                    },
+                    {
+                      "name": "atrasos",
+                      "expression": "COUNT(`id_pedido`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "hora_local",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Hora do pedido"
+                },
+                "y": {
+                  "fieldName": "atrasos",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Pedidos atrasados"
+                },
+                "color": {
+                  "fieldName": "etapa_atraso",
+                  "displayName": "Etapa",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Cozinha",
+                        "color": "#B9402F"
+                      },
+                      {
+                        "value": "Espera",
+                        "color": "#BD8416"
+                      },
+                      {
+                        "value": "Rua",
+                        "color": "#3873BC"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Pedidos atrasados por hora e etapa",
+                "description": "Etapa do atraso: a que mais passou do tempo típico do grupo. Das 9h às 23h, horário de Brasília"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 4,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "etapa_total",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "atraso",
+                  "fields": [
+                    {
+                      "name": "segmento",
+                      "expression": "`segmento`"
+                    },
+                    {
+                      "name": "etapa_atraso",
+                      "expression": "`etapa_atraso`"
+                    },
+                    {
+                      "name": "atrasos",
+                      "expression": "COUNT(`id_pedido`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "segmento",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Segmento"
+                },
+                "y": {
+                  "fieldName": "atrasos",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Pedidos atrasados"
+                },
+                "color": {
+                  "fieldName": "etapa_atraso",
+                  "displayName": "Etapa",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Cozinha",
+                        "color": "#B9402F"
+                      },
+                      {
+                        "value": "Espera",
+                        "color": "#BD8416"
+                      },
+                      {
+                        "value": "Rua",
+                        "color": "#3873BC"
+                      }
+                    ]
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "layout": "percent-stack"
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Etapa do atraso por segmento",
+                "description": "Parte dos atrasados. No varejo, cozinha é a separação"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 18,
+            "width": 2,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "semana_taxa",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pedido",
+                  "fields": [
+                    {
+                      "name": "semana",
+                      "expression": "`semana`"
+                    },
+                    {
+                      "name": "taxa",
+                      "expression": "AVG(`atrasado_num`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "semana",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "28/12",
+                        "04/01",
+                        "11/01",
+                        "18/01",
+                        "25/01",
+                        "01/02",
+                        "08/02",
+                        "15/02",
+                        "22/02",
+                        "01/03",
+                        "08/03",
+                        "15/03",
+                        "22/03",
+                        "29/03",
+                        "05/04",
+                        "12/04",
+                        "19/04",
+                        "26/04"
+                      ]
+                    }
+                  },
+                  "displayName": "Semana (segunda-feira)"
+                },
+                "y": {
+                  "fieldName": "taxa",
+                  "scale": {
+                    "type": "quantitative",
+                    "domain": {
+                      "min": 0
+                    }
+                  },
+                  "displayName": "Pedidos atrasados",
+                  "format": {
+                    "type": "number-percent",
+                    "abbreviation": "none",
+                    "hideGroupSeparator": false,
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#3873BC"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Taxa de atraso por semana",
+                "description": "A régua é uma só para os quatro meses. A primeira e a última semana estão incompletas"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 25,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
+      "name": "rua",
+      "displayName": "Distância e hora",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "titulo_rua",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Distância, veículo e hora\n",
+                "A bicicleta atrasa menos que a moto **até 1 km (5,8% contra 7,5%)** e mais **de 2 a 3 km (13,6% contra 9,2%)**. Acima de 5 km, a moto atrasa **18,0%**."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "distancia_taxa",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "distancia",
+                  "fields": [
+                    {
+                      "name": "faixa_distancia",
+                      "expression": "`faixa_distancia`"
+                    },
+                    {
+                      "name": "veiculo",
+                      "expression": "`veiculo`"
+                    },
+                    {
+                      "name": "taxa",
+                      "expression": "IF(COUNT(`id_pedido`) >= 300, AVG(`atrasado_num`), NULL)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "faixa_distancia",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "Até 1 km",
+                        "1 a 2 km",
+                        "2 a 3 km",
+                        "3 a 5 km",
+                        "Mais de 5 km"
+                      ]
+                    }
+                  },
+                  "displayName": "Distância da entrega"
+                },
+                "y": {
+                  "fieldName": "taxa",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Pedidos atrasados",
+                  "format": {
+                    "type": "number-percent",
+                    "abbreviation": "none",
+                    "hideGroupSeparator": false,
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "veiculo",
+                  "displayName": "Veículo",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Bicicleta",
+                        "color": "#BD8416"
+                      },
+                      {
+                        "value": "Moto",
+                        "color": "#3873BC"
+                      }
+                    ]
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "layout": "group"
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Taxa de atraso por distância e veículo",
+                "description": "Atrasados ÷ avaliados. Sem barra: menos de 300 pedidos"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "distancia_rua",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "distancia",
+                  "fields": [
+                    {
+                      "name": "faixa_distancia",
+                      "expression": "`faixa_distancia`"
+                    },
+                    {
+                      "name": "veiculo",
+                      "expression": "`veiculo`"
+                    },
+                    {
+                      "name": "minutos",
+                      "expression": "IF(COUNT(`id_pedido`) >= 300, MEDIAN(`min_rua`), NULL)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "faixa_distancia",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "Até 1 km",
+                        "1 a 2 km",
+                        "2 a 3 km",
+                        "3 a 5 km",
+                        "Mais de 5 km"
+                      ]
+                    }
+                  },
+                  "displayName": "Distância da entrega"
+                },
+                "y": {
+                  "fieldName": "minutos",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Minutos na rua",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "hideGroupSeparator": false,
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "veiculo",
+                  "displayName": "Veículo",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Bicicleta",
+                        "color": "#BD8416"
+                      },
+                      {
+                        "value": "Moto",
+                        "color": "#3873BC"
+                      }
+                    ]
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "layout": "group"
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Tempo na rua por distância e veículo",
+                "description": "Mediana em minutos, da saída até a entrega. Sem barra: menos de 300 pedidos"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "distancia_pedidos",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "distancia",
+                  "fields": [
+                    {
+                      "name": "faixa_distancia",
+                      "expression": "`faixa_distancia`"
+                    },
+                    {
+                      "name": "veiculo",
+                      "expression": "`veiculo`"
+                    },
+                    {
+                      "name": "pedidos",
+                      "expression": "COUNT(`id_pedido`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "faixa_distancia",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "Até 1 km",
+                        "1 a 2 km",
+                        "2 a 3 km",
+                        "3 a 5 km",
+                        "Mais de 5 km"
+                      ]
+                    }
+                  },
+                  "displayName": "Distância da entrega"
+                },
+                "y": {
+                  "fieldName": "pedidos",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Pedidos avaliados",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "hideGroupSeparator": false,
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "veiculo",
+                  "displayName": "Veículo",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Bicicleta",
+                        "color": "#BD8416"
+                      },
+                      {
+                        "value": "Moto",
+                        "color": "#3873BC"
+                      }
+                    ]
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "layout": "group"
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Pedidos avaliados por distância e veículo",
+                "description": "Só pedidos com veículo e distância de até 50 km"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "etapa_hora",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "etapa_hora",
+                  "fields": [
+                    {
+                      "name": "hora_local",
+                      "expression": "`hora_local`"
+                    },
+                    {
+                      "name": "etapa_atraso",
+                      "expression": "`etapa_atraso`"
+                    },
+                    {
+                      "name": "minutos",
+                      "expression": "MEDIAN(`minutos`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "hora_local",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Hora do pedido"
+                },
+                "y": {
+                  "fieldName": "minutos",
+                  "scale": {
+                    "type": "quantitative",
+                    "domain": {
+                      "min": 0
+                    }
+                  },
+                  "displayName": "Minutos",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "hideGroupSeparator": false,
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "etapa_atraso",
+                  "displayName": "Etapa",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Cozinha",
+                        "color": "#B9402F"
+                      },
+                      {
+                        "value": "Espera",
+                        "color": "#BD8416"
+                      },
+                      {
+                        "value": "Rua",
+                        "color": "#3873BC"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Tempo de cada etapa ao longo do dia",
+                "description": "Mediana em minutos, das 10h às 23h"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 10,
+            "width": 3,
+            "height": 7
+          }
+        }
+      ]
+    },
+    {
+      "name": "lojas",
+      "displayName": "Lojas",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "loja_etapa_bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "loja_etapa",
+                  "fields": [
+                    {
+                      "name": "loja",
+                      "expression": "`loja`"
+                    },
+                    {
+                      "name": "etapa_atraso",
+                      "expression": "`etapa_atraso`"
+                    },
+                    {
+                      "name": "atrasos",
+                      "expression": "SUM(`atrasos`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "y": {
+                  "fieldName": "loja",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "displayName": "Loja"
+                },
+                "x": {
+                  "fieldName": "atrasos",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Pedidos atrasados"
+                },
+                "color": {
+                  "fieldName": "etapa_atraso",
+                  "displayName": "Etapa",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Cozinha",
+                        "color": "#B9402F"
+                      },
+                      {
+                        "value": "Espera",
+                        "color": "#BD8416"
+                      },
+                      {
+                        "value": "Rua",
+                        "color": "#3873BC"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Lojas com 60 ou mais atrasos além do esperado",
+                "description": "Loja · hub · código, pelo total de atrasos. Além do esperado: o que passa de 10% dos pedidos avaliados"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 10
+          }
+        },
+        {
+          "widget": {
+            "name": "tabela_lojas",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "loja",
+                  "fields": [
+                    {
+                      "name": "loja",
+                      "expression": "`loja`"
+                    },
+                    {
+                      "name": "hub",
+                      "expression": "`hub`"
+                    },
+                    {
+                      "name": "cidade",
+                      "expression": "`cidade`"
+                    },
+                    {
+                      "name": "segmento",
+                      "expression": "`segmento`"
+                    },
+                    {
+                      "name": "pedidos",
+                      "expression": "`pedidos`"
+                    },
+                    {
+                      "name": "avaliados",
+                      "expression": "`avaliados`"
+                    },
+                    {
+                      "name": "atrasados",
+                      "expression": "`atrasados`"
+                    },
+                    {
+                      "name": "taxa_atraso",
+                      "expression": "`taxa_atraso`"
+                    },
+                    {
+                      "name": "atrasos_alem_do_esperado",
+                      "expression": "`atrasos_alem_do_esperado`"
+                    },
+                    {
+                      "name": "etapa_principal",
+                      "expression": "`etapa_principal`"
+                    },
+                    {
+                      "name": "taxa_cancelamento",
+                      "expression": "`taxa_cancelamento`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "loja",
+                    "displayName": "Loja"
+                  },
+                  {
+                    "fieldName": "hub",
+                    "displayName": "Hub"
+                  },
+                  {
+                    "fieldName": "cidade",
+                    "displayName": "Cidade"
+                  },
+                  {
+                    "fieldName": "segmento",
+                    "displayName": "Segmento"
+                  },
+                  {
+                    "fieldName": "pedidos",
+                    "displayName": "Pedidos",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "hideGroupSeparator": false,
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "avaliados",
+                    "displayName": "Avaliados",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "hideGroupSeparator": false,
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "atrasados",
+                    "displayName": "Atrasados",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "hideGroupSeparator": false,
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "taxa_atraso",
+                    "displayName": "Taxa de atraso",
+                    "format": {
+                      "type": "number-percent",
+                      "abbreviation": "none",
+                      "hideGroupSeparator": false,
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "atrasos_alem_do_esperado",
+                    "displayName": "Além dos 10%",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "hideGroupSeparator": false,
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "etapa_principal",
+                    "displayName": "Etapa principal"
+                  },
+                  {
+                    "fieldName": "taxa_cancelamento",
+                    "displayName": "Cancelamento",
+                    "format": {
+                      "type": "number-percent",
+                      "abbreviation": "none",
+                      "hideGroupSeparator": false,
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Todas as lojas com 200 ou mais pedidos avaliados",
+                "description": "Da que tem mais atrasos além do esperado para a que tem menos. Clique no cabeçalho para ordenar"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 6,
+            "height": 11
+          }
+        }
+      ]
+    },
+    {
+      "name": "dinheiro",
+      "displayName": "Cancelamento e custo",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "titulo_dinheiro",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Cancelamento e custo da entrega\n",
+                "No varejo, o pedido feito em marketplace é cancelado **22,5%** das vezes; no canal próprio, **4,8%**. A entrega custa em média **R$ 7,58** e o cliente paga **R$ 6,27**."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "cancelados",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pedido",
+                  "fields": [
+                    {
+                      "name": "cancelados",
+                      "expression": "SUM(`cancelado`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "cancelados",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "hideGroupSeparator": false,
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  },
+                  "displayName": "Cancelados"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": false,
+                "title": "Cancelados"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "taxa_cancelados",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pedido",
+                  "fields": [
+                    {
+                      "name": "taxa_cancelados",
+                      "expression": "AVG(`cancelado`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "taxa_cancelados",
+                  "format": {
+                    "type": "number-percent",
+                    "abbreviation": "none",
+                    "hideGroupSeparator": false,
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  },
+                  "displayName": "Parte cancelada"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": false,
+                "title": "Parte cancelada"
+              }
+            }
+          },
+          "position": {
+            "x": 1,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "valor_cancelado",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pedido",
+                  "fields": [
+                    {
+                      "name": "valor_cancelado",
+                      "expression": "SUM(`valor_cancelado`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "valor_cancelado",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "hideGroupSeparator": false,
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  },
+                  "displayName": "Valor cancelado (R$)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": false,
+                "title": "Valor cancelado (R$)"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "custo_medio",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "custo",
+                  "fields": [
+                    {
+                      "name": "custo_medio",
+                      "expression": "AVG(IF(`parcela` = 'Custo da entrega', `valor`, NULL))"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "custo_medio",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "hideGroupSeparator": false,
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  },
+                  "displayName": "Custo da entrega (R$)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": false,
+                "title": "Custo da entrega (R$)"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "taxa_media",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "custo",
+                  "fields": [
+                    {
+                      "name": "taxa_media",
+                      "expression": "AVG(IF(`parcela` = 'Taxa paga pelo cliente', `valor`, NULL))"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "taxa_media",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "hideGroupSeparator": false,
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  },
+                  "displayName": "Taxa do cliente (R$)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": false,
+                "title": "Taxa do cliente (R$)"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "diferenca",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "custo",
+                  "fields": [
+                    {
+                      "name": "diferenca",
+                      "expression": "AVG(`diferenca`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "diferenca",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "hideGroupSeparator": false,
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  },
+                  "displayName": "Custo menos taxa (R$)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": false,
+                "title": "Custo menos taxa (R$)"
+              }
+            }
+          },
+          "position": {
+            "x": 5,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "cancel_canal",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pedido",
+                  "fields": [
+                    {
+                      "name": "segmento_canal",
+                      "expression": "`segmento_canal`"
+                    },
+                    {
+                      "name": "taxa",
+                      "expression": "AVG(`cancelado`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "y": {
+                  "fieldName": "segmento_canal",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "displayName": "Segmento e canal"
+                },
+                "x": {
+                  "fieldName": "taxa",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Pedidos cancelados",
+                  "format": {
+                    "type": "number-percent",
+                    "abbreviation": "none",
+                    "hideGroupSeparator": false,
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#B9402F"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Cancelamento por segmento e canal",
+                "description": "Cancelados ÷ pedidos"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "semana_cancel",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pedido",
+                  "fields": [
+                    {
+                      "name": "semana",
+                      "expression": "`semana`"
+                    },
+                    {
+                      "name": "taxa",
+                      "expression": "AVG(`cancelado`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "semana",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "28/12",
+                        "04/01",
+                        "11/01",
+                        "18/01",
+                        "25/01",
+                        "01/02",
+                        "08/02",
+                        "15/02",
+                        "22/02",
+                        "01/03",
+                        "08/03",
+                        "15/03",
+                        "22/03",
+                        "29/03",
+                        "05/04",
+                        "12/04",
+                        "19/04",
+                        "26/04"
+                      ]
+                    }
+                  },
+                  "displayName": "Semana (segunda-feira)"
+                },
+                "y": {
+                  "fieldName": "taxa",
+                  "scale": {
+                    "type": "quantitative",
+                    "domain": {
+                      "min": 0
+                    }
+                  },
+                  "displayName": "Pedidos cancelados",
+                  "format": {
+                    "type": "number-percent",
+                    "abbreviation": "none",
+                    "hideGroupSeparator": false,
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#B9402F"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Cancelamento por semana",
+                "description": "Cancelados ÷ pedidos. A primeira e a última semana estão incompletas"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 5,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "custo_distancia",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "custo_distancia",
+                  "fields": [
+                    {
+                      "name": "faixa_distancia",
+                      "expression": "`faixa_distancia`"
+                    },
+                    {
+                      "name": "parcela",
+                      "expression": "`parcela`"
+                    },
+                    {
+                      "name": "media",
+                      "expression": "AVG(`valor`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "faixa_distancia",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "Até 1 km",
+                        "1 a 2 km",
+                        "2 a 3 km",
+                        "3 a 5 km",
+                        "Mais de 5 km"
+                      ]
+                    }
+                  },
+                  "displayName": "Distância da entrega"
+                },
+                "y": {
+                  "fieldName": "media",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "R$ por pedido",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "hideGroupSeparator": false,
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                },
+                "label": {
+                  "show": true
+                },
+                "color": {
+                  "fieldName": "parcela",
+                  "displayName": "Parcela",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Taxa paga pelo cliente",
+                        "color": "#8A949B"
+                      },
+                      {
+                        "value": "Custo da entrega",
+                        "color": "#3873BC"
+                      }
+                    ]
+                  }
+                }
+              },
+              "mark": {
+                "layout": "group"
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Taxa e custo por distância",
+                "description": "Média em R$ por pedido finalizado com os dois valores registrados"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "custo_cidade",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "custo",
+                  "fields": [
+                    {
+                      "name": "cidade",
+                      "expression": "`cidade`"
+                    },
+                    {
+                      "name": "parcela",
+                      "expression": "`parcela`"
+                    },
+                    {
+                      "name": "media",
+                      "expression": "AVG(`valor`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "cidade",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Cidade"
+                },
+                "y": {
+                  "fieldName": "media",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "R$ por pedido",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "hideGroupSeparator": false,
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                },
+                "label": {
+                  "show": true
+                },
+                "color": {
+                  "fieldName": "parcela",
+                  "displayName": "Parcela",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Taxa paga pelo cliente",
+                        "color": "#8A949B"
+                      },
+                      {
+                        "value": "Custo da entrega",
+                        "color": "#3873BC"
+                      }
+                    ]
+                  }
+                }
+              },
+              "mark": {
+                "layout": "group"
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Taxa e custo por cidade",
+                "description": "Média em R$ por pedido finalizado com os dois valores registrados"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 11,
+            "width": 3,
+            "height": 7
+          }
+        }
+      ]
+    },
+    {
+      "name": "regua",
+      "displayName": "Régua",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "titulo_regua",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Como o atraso é medido\n",
+                "A base não traz o prazo prometido ao cliente. O limite é o tempo em que 90% dos pedidos da mesma cidade, segmento e faixa de hora terminam; grupo com menos de 200 pedidos fica sem régua. ",
+                "Por isso a taxa geral é de cerca de 10%: o painel mostra **onde** e **em qual etapa** o atraso se concentra.\n",
+                "\nCozinha = criado até pronto. Espera = pronto até sair. Rua = saída até entregue. O horário original parece estar em UTC e foi convertido para Brasília."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "tabela_regua",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "regua",
+                  "fields": [
+                    {
+                      "name": "cidade",
+                      "expression": "`cidade`"
+                    },
+                    {
+                      "name": "segmento",
+                      "expression": "`segmento`"
+                    },
+                    {
+                      "name": "faixa_horaria",
+                      "expression": "`faixa_horaria`"
+                    },
+                    {
+                      "name": "pedidos",
+                      "expression": "`pedidos`"
+                    },
+                    {
+                      "name": "limite_min",
+                      "expression": "`limite_min`"
+                    },
+                    {
+                      "name": "tipico_ciclo",
+                      "expression": "`tipico_ciclo`"
+                    },
+                    {
+                      "name": "tipico_cozinha",
+                      "expression": "`tipico_cozinha`"
+                    },
+                    {
+                      "name": "tipico_espera",
+                      "expression": "`tipico_espera`"
+                    },
+                    {
+                      "name": "tipico_rua",
+                      "expression": "`tipico_rua`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "cidade",
+                    "displayName": "Cidade"
+                  },
+                  {
+                    "fieldName": "segmento",
+                    "displayName": "Segmento"
+                  },
+                  {
+                    "fieldName": "faixa_horaria",
+                    "displayName": "Faixa de hora"
+                  },
+                  {
+                    "fieldName": "pedidos",
+                    "displayName": "Pedidos",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "hideGroupSeparator": false,
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "limite_min",
+                    "displayName": "Limite (min)",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "hideGroupSeparator": false,
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "tipico_ciclo",
+                    "displayName": "Ciclo típico",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "hideGroupSeparator": false,
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "tipico_cozinha",
+                    "displayName": "Cozinha",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "hideGroupSeparator": false,
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "tipico_espera",
+                    "displayName": "Espera",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "hideGroupSeparator": false,
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "tipico_rua",
+                    "displayName": "Rua",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "hideGroupSeparator": false,
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Limite por grupo",
+                "description": "Medianas em minutos"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 4,
+            "height": 12
+          }
+        },
+        {
+          "widget": {
+            "name": "situacao",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pedido",
+                  "fields": [
+                    {
+                      "name": "situacao_tempo",
+                      "expression": "`situacao_tempo`"
+                    },
+                    {
+                      "name": "pedidos",
+                      "expression": "COUNT(`id_pedido`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "y": {
+                  "fieldName": "situacao_tempo",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "displayName": "Situação"
+                },
+                "x": {
+                  "fieldName": "pedidos",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Pedidos",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "hideGroupSeparator": false,
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#3873BC"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Pedidos que entram na medida de tempo",
+                "description": "Só os válidos têm as três etapas registradas e em ordem"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 3,
+            "width": 2,
+            "height": 12
+          }
+        }
+      ]
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#F3F4F4",
+        "dark": "#14191C"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#1D2428"
+      },
+      "widgetBorderColor": {
+        "light": "#DADEDF",
+        "dark": "#313A3F"
+      },
+      "fontColor": {
+        "light": "#1B2226",
+        "dark": "#E8ECEE"
+      },
+      "selectionColor": {
+        "light": "#1F5C99",
+        "dark": "#8AB6E3"
+      },
+      "visualizationColors": [
+        "#3873BC",
+        "#BD8416",
+        "#B9402F",
+        "#8A949B"
+      ],
+      "widgetHeaderAlignment": "LEFT"
+    }
+  }
+}
